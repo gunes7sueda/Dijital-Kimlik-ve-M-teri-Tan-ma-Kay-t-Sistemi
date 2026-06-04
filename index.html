@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kurumsal KYC & Dijital Kimlik Sistemi</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js" type="text/javascript"></script>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <div class="logo-area">🛡️</div>
+            <h1>Kurumsal KYC & Dijital Kimlik Kayıt Sistemi</h1>
+            <p class="subtitle">Blokzincir Güvenceli Kimlik Doğrulama ve Whitelist Altyapısı</p>
+            <button id="connectButton" class="btn btn-primary">MetaMask Cüzdanını Bağla</button>
+            <p id="walletAddress" class="wallet-status">Cüzdan Bağlı Değil</p>
+        </header>
+
+        <main>
+            <section class="card status-section">
+                <h2>Sistem Bilgileri</h2>
+                <div class="status-grid">
+                    <div class="status-box">
+                        <span class="label">Sistem Yöneticisi (Admin):</span>
+                        <span id="contractAdmin" class="value">Yükleniyor...</span>
+                    </div>
+                    <div class="status-box">
+                        <span class="label">Mevcut Cüzdan Durumu:</span>
+                        <span id="userKYCStatus" class="value text-warning">Kontrol Ediliyor...</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card public-panel">
+                <h2>Anlık Kimlik Doğrulama Servisi</h2>
+                <p class="panel-desc">Sisteme sızmaya çalışan veya işlem yapmak isteyen herhangi bir cüzdan adresinin onaylı olup olmadığını anında sorgulayın.</p>
+                <div class="form-group">
+                    <label for="searchAddress">Sorgulanacak Cüzdan Adresi:</label>
+                    <div class="input-with-btn">
+                        <input type="text" id="searchAddress" placeholder="0x...">
+                        <button id="checkAddressBtn" class="btn btn-info">Durumu Sorgula</button>
+                    </div>
+                </div>
+                <p id="searchResult" class="result-text"></p>
+            </section>
+
+            <section id="adminPanel" class="card admin-panel" style="display: none;">
+                <h2>Kurumsal Yönetim Paneli (Sadece Admin)</h2>
+                <p class="panel-desc">Yeni güvenilir kullanıcı adreslerini blokzincir defterine kaydedin veya onaylarını kaldırın.</p>
+                <div class="form-group">
+                    <label for="newAddress">İşlem Yapılacak Cüzdan Adresi:</label>
+                    <input type="text" id="newAddress" placeholder="0x..." style="margin-bottom: 10px;">
+                    <div style="display: flex; gap: 10px;">
+                        <button id="approveBtn" class="btn btn-success" style="flex: 1;">Kimliği Onayla (Ekle)</button>
+                        <button id="revokeBtn" class="btn btn-danger" style="flex: 1;">Onayı Kaldır (Sil)</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card list-panel">
+                <div class="panel-header">
+                    <h2>Sistemde Onaylı Tüm Dijital Kimlikler</h2>
+                    <button id="refreshListBtn" class="btn btn-secondary">🔄 Listeyi Yenile</button>
+                </div>
+                <ul id="addressList" class="address-list">
+                    <p class="loading-text">Cüzdan bağlantısı bekleniyor...</p>
+                </ul>
+            </section>
+        </main>
+
+        <footer>
+            <p>İskenderun Teknik Üniversitesi - Güvenli Dijital Kimlik Projesi</p>
+        </footer>
+    </div>
+
+    <script>
+        const contractAddress = "0xc0c64d830868e122fbcb7723a8600cc1cc0da702";
+        const contractABI = [
+            {
+                "inputs": [],
+                "stateMutability": "nonpayable",
+                "type": "constructor"
+            },
+            {
+                "anonymous": false,
+                "inputs": [
+                    {
+                        "indexed": true,
+                        "internalType": "address",
+                        "name": "account",
+                        "type": "address"
+                    }
+                ],
+                "name": "AddressApproved",
+                "type": "event"
+            },
+            {
+                "anonymous": false,
+                "inputs": [
+                    {
+                        "indexed": true,
+                        "internalType": "address",
+                        "name": "account",
+                        "type": "address"
+                    }
+                ],
+                "name": "AddressRevoked",
+                "type": "event"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "address",
+                        "name": "_account",
+                        "type": "address"
+                    }
+                ],
+                "name": "approveAddress",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "address[]",
+                        "name": "_accounts",
+                        "type": "address[]"
+                    }
+                ],
+                "name": "approveMultipleAddresses",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "address",
+                        "name": "_account",
+                        "type": "address"
+                    }
+                ],
+                "name": "revokeAddress",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "admin",
+                "outputs": [
+                    {
+                        "internalType": "address",
+                        "name": "",
+                        "type": "address"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "getWhitelistedAddresses",
+                "outputs": [
+                    {
+                        "internalType": "address[]",
+                        "name": "",
+                        "type": "address[]"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "address",
+                        "name": "",
+                        "type": "address"
+                    }
+                ],
+                "name": "isApproved",
+                "outputs": [
+                    {
+                        "internalType": "bool",
+                        "name": "",
+                        "type": "bool"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function"
+            }
+        ];
+
+        let provider, signer, kycContract, userAddress;
+
+        const connectButton = document.getElementById("connectButton");
+        const walletAddressText = document.getElementById("walletAddress");
+        const contractAdminText = document.getElementById("contractAdmin");
+        const userKYCStatusText = document.getElementById("userKYCStatus");
+        const adminPanel = document.getElementById("adminPanel");
+        const addressListContainer = document.getElementById("addressList");
+        const searchAddressInput = document.getElementById("searchAddress");
+        const checkAddressBtn = document.getElementById("checkAddressBtn");
+        const searchResultText = document.getElementById("searchResult");
+        const newAddressInput = document.getElementById("newAddress");
+        const approveBtn = document.getElementById("approveBtn");
+        const revokeBtn = document.getElementById("revokeBtn");
+        const refreshListBtn = document.getElementById("refreshListBtn");
+
+        async function connectWallet() {
+            if (typeof window.ethereum !== "undefined") {
+                try {
+                    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+                    userAddress = accounts[0];
+                    walletAddressText.innerText = `Bağlı Kurum/Kullanıcı: ${userAddress}`;
+                    connectButton.innerText = "🟢 Sistem Bağlantısı Aktif";
+                    connectButton.disabled = true;
+
+                    provider = new ethers.providers.Web3Provider(window.ethereum);
+                    signer = provider.getSigner();
+                    kycContract = new ethers.Contract(contractAddress, contractABI, signer);
+
+                    await loadSystemStatus();
+                    await loadWhitelist();
+                } catch (error) {
+                    console.error(error);
+                }
+            } else {
+                alert("MetaMask tespit edilemedi!");
+            }
+        }
+
+        async function loadSystemStatus() {
+            const adminAddress = await kycContract.admin();
+            contractAdminText.innerText = adminAddress;
+
+            const isUserApproved = await kycContract.isApproved(userAddress);
+            if (isUserApproved) {
+                userKYCStatusText.innerText = "Kimliğiniz Onaylı 🟢";
+                userKYCStatusText.className = "value text-success";
+            } else {
+                userKYCStatusText.innerText = "Onay Bulunmuyor ❌";
+                userKYCStatusText.className = "value text-danger";
+            }
+
+            if (userAddress.toLowerCase() === adminAddress.toLowerCase()) {
+                adminPanel.style.display = "block";
+            } else {
+                adminPanel.style.display = "none";
+            }
+        }
+
+        async function loadWhitelist() {
+            addressListContainer.innerHTML = "<p class='loading-text'>Defter verileri yükleniyor...</p>";
+            const list = await kycContract.getWhitelistedAddresses();
+            addressListContainer.innerHTML = "";
+
+            if (list.length === 0) {
+                addressListContainer.innerHTML = "<p class='loading-text'>Sistemde onaylanmış dijital kimlik yok.</p>";
+                return;
+            }
+
+            list.forEach(addr => {
+                const li = document.createElement("li");
+                li.className = "address-item";
+                li.innerText = addr;
+                addressListContainer.appendChild(li);
+            });
+        }
+
+        async function checkAddressKYC() {
+            const target = searchAddressInput.value.trim();
+            if(!ethers.utils.isAddress(target)) {
+                alert("Lütfen geçerli bir cüzdan adresi girin!");
+                return;
+            }
+            searchResultText.innerText = "Sorgulanıyor...";
+            const approved = await kycContract.isApproved(target);
+            if(approved) {
+                searchResultText.innerText = "✓ BU KİMLİK ONAYLIDIR. GÜVENLİ İŞLEM YAPABİLİR.";
+                searchResultText.style.color = "#27ae60";
+            } else {
+                searchResultText.innerText = "✗ BU KİMLİK ONAYLI DEĞİLDİR! ERİŞİM ENGELLENDİ.";
+                searchResultText.style.color = "#dc2626";
+            }
+        }
+
+        async function approveIdentity() {
+            const target = newAddressInput.value.trim();
+            if(!ethers.utils.isAddress(target)) return alert("Geçersiz adres!");
+            try {
+                const tx = await kycContract.approveAddress(target);
+                alert("Onay işlemi ağa gönderildi...");
+                await tx.wait();
+                alert("Kimlik başarıyla onaylandı ve deftere işlendi!");
+                newAddressInput.value = "";
+                await loadWhitelist();
+            } catch (error) {
+                alert("Hata: İşlem reddedildi veya yetkiniz yok.");
+            }
+        }
+
+        async function revokeIdentity() {
+            const target = newAddressInput.value.trim();
+            if(!ethers.utils.isAddress(target)) return alert("Geçersiz adres!");
+            try {
+                const tx = await kycContract.revokeAddress(target);
+                alert("İptal işlemi ağa gönderildi...");
+                await tx.wait();
+                alert("Kimlik onayı başarıyla kaldırıldı!");
+                newAddressInput.value = "";
+                await loadWhitelist();
+                await loadSystemStatus();
+            } catch (error) {
+                alert("Hata oluştu.");
+            }
+        }
+
+        connectButton.addEventListener("click", connectWallet);
+        checkAddressBtn.addEventListener("click", checkAddressKYC);
+        approveBtn.addEventListener("click", approveIdentity);
+        revokeBtn.addEventListener("click", revokeIdentity);
+        refreshListBtn.addEventListener("click", async () => {
+            if(kycContract) { await loadSystemStatus(); await loadWhitelist(); }
+        });
+    </script>
+</body>
+</html>
